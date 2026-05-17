@@ -9,6 +9,10 @@ from gameime.win32.constants import (
     INPUT_KEYBOARD,
     KEYEVENTF_KEYUP,
     PROCESS_QUERY_LIMITED_INFORMATION,
+    SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
     SW_RESTORE,
     SWP_NOACTIVATE,
     SWP_NOMOVE,
@@ -121,6 +125,8 @@ _user32.SetWindowPos.argtypes = [
 _user32.SetWindowPos.restype = wintypes.BOOL
 _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 _user32.SetForegroundWindow.restype = wintypes.BOOL
+_user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+_user32.GetSystemMetrics.restype = ctypes.c_int
 _user32.BringWindowToTop.argtypes = [wintypes.HWND]
 _user32.BringWindowToTop.restype = wintypes.BOOL
 _user32.SetFocus.argtypes = [wintypes.HWND]
@@ -165,6 +171,14 @@ def get_window_rect(hwnd: int) -> RECT | None:
     if not _user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
         return None
     return rect
+
+
+def get_virtual_screen_rect() -> RECT:
+    left = _user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+    top = _user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+    width = _user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
+    height = _user32.GetSystemMetrics(SM_CYVIRTUALSCREEN)
+    return RECT(left=left, top=top, right=left + width, bottom=top + height)
 
 
 def get_focus_window_for_thread(thread_id: int) -> int | None:

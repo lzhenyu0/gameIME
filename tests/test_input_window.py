@@ -67,7 +67,7 @@ def test_input_window_emits_focus_restored_after_deactivate_and_activate() -> No
 def test_anchor_point_places_input_near_center_and_bottom_fifth() -> None:
     rect = WindowRect(left=0, top=0, right=1920, bottom=1080)
 
-    point = _anchor_point(rect)
+    point = _anchor_point(rect, qt_desktop_rect=rect, win32_desktop_rect=rect)
 
     assert point.x() == (1920 - CHAT_INPUT_WIDTH) // 2
     assert point.y() == int(1080 * 0.8) - CHAT_INPUT_HEIGHT // 2
@@ -75,10 +75,30 @@ def test_anchor_point_places_input_near_center_and_bottom_fifth() -> None:
 
 def test_anchor_point_clamps_inside_target_window() -> None:
     rect = WindowRect(left=100, top=100, right=700, bottom=260)
+    desktop_rect = WindowRect(left=0, top=0, right=1920, bottom=1080)
 
-    point = _anchor_point(rect)
+    point = _anchor_point(
+        rect,
+        qt_desktop_rect=desktop_rect,
+        win32_desktop_rect=desktop_rect,
+    )
 
     assert point.x() >= rect.left + 16
     assert point.y() >= rect.top + 16
     assert point.x() + CHAT_INPUT_WIDTH <= rect.right - 16
     assert point.y() + CHAT_INPUT_HEIGHT <= rect.bottom - 16
+
+
+def test_anchor_point_converts_win32_physical_rect_to_qt_logical_rect() -> None:
+    target_rect = WindowRect(left=0, top=0, right=2560, bottom=1440)
+    win32_desktop_rect = WindowRect(left=0, top=0, right=2560, bottom=1440)
+    qt_desktop_rect = WindowRect(left=0, top=0, right=2048, bottom=1152)
+
+    point = _anchor_point(
+        target_rect,
+        qt_desktop_rect=qt_desktop_rect,
+        win32_desktop_rect=win32_desktop_rect,
+    )
+
+    assert point.x() == (2048 - CHAT_INPUT_WIDTH) // 2
+    assert point.y() == int(1152 * 0.8) - CHAT_INPUT_HEIGHT // 2

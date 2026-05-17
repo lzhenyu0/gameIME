@@ -4,9 +4,10 @@ from typing import override
 
 from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QVBoxLayout, QWidget
 
 from gameime.core.window_tracker import WindowRect
+from gameime.win32 import user32
 
 CHAT_INPUT_WIDTH = 500
 CHAT_INPUT_HEIGHT = 52
@@ -107,27 +108,90 @@ class GameChatInputWindow(QWidget):
         self.submitted.emit(self._edit.text())
 
 
-def _anchor_point(target_rect: WindowRect | None) -> QPoint:
+def _anchor_point(
+    target_rect: WindowRect | None,
+    *,
+    qt_desktop_rect: WindowRect | None = None,
+    win32_desktop_rect: WindowRect | None = None,
+) -> QPoint:
     if target_rect is None:
         return QPoint(120, 120)
 
-    desired_x = target_rect.left + (target_rect.width - CHAT_INPUT_WIDTH) // 2
+    normalized_rect = _normalize_win32_rect_to_qt(
+        target_rect,
+        qt_desktop_rect=qt_desktop_rect or _qt_virtual_desktop_rect(),
+        win32_desktop_rect=win32_desktop_rect or _win32_virtual_desktop_rect(),
+    )
+    desired_x = normalized_rect.left + (normalized_rect.width - CHAT_INPUT_WIDTH) // 2
     desired_y = (
-        target_rect.top
-        + int(target_rect.height * CHAT_INPUT_VERTICAL_RATIO)
+        normalized_rect.top
+        + int(normalized_rect.height * CHAT_INPUT_VERTICAL_RATIO)
         - CHAT_INPUT_HEIGHT // 2
     )
     return QPoint(
         _clamp(
             desired_x,
-            target_rect.left + CHAT_INPUT_MARGIN,
-            target_rect.right - CHAT_INPUT_WIDTH - CHAT_INPUT_MARGIN,
+            normalized_rect.left + CHAT_INPUT_MARGIN,
+            normalized_rect.right - CHAT_INPUT_WIDTH - CHAT_INPUT_MARGIN,
         ),
         _clamp(
             desired_y,
-            target_rect.top + CHAT_INPUT_MARGIN,
-            target_rect.bottom - CHAT_INPUT_HEIGHT - CHAT_INPUT_MARGIN,
+            normalized_rect.top + CHAT_INPUT_MARGIN,
+            normalized_rect.bottom - CHAT_INPUT_HEIGHT - CHAT_INPUT_MARGIN,
         ),
+    )
+
+
+def _normalize_win32_rect_to_qt(
+    rect: WindowRect,
+    *,
+    qt_desktop_rect: WindowRect | None,
+    win32_desktop_rect: WindowRect | None,
+) -> WindowRect:
+    if (
+        qt_desktop_rect is None
+        or win32_desktop_rect is None
+        or win32_desktop_rect.width <= 0
+        or win32_desktop_rect.height <= 0
+    ):
+        return rect
+
+    scale_x = qt_desktop_rect.width / win32_desktop_rect.width
+    scale_y = qt_desktop_rect.height / win32_desktop_rect.height
+    if abs(scale_x - 1.0) < 0.01 and abs(scale_y - 1.0) < 0.01:
+        return rect
+
+    return WindowRect(
+        left=qt_desktop_rect.left + round((rect.left - win32_desktop_rect.left) * scale_x),
+        top=qt_desktop_rect.top + round((rect.top - win32_desktop_rect.top) * scale_y),
+        right=qt_desktop_rect.left + round((rect.right - win32_desktop_rect.left) * scale_x),
+        bottom=qt_desktop_rect.top + round((rect.bottom - win32_desktop_rect.top) * scale_y),
+    )
+
+
+def _qt_virtual_desktop_rect() -> WindowRect | None:
+    app = QApplication.instance()
+    if app is None:
+        return None
+
+    screens = app.screens()
+    if not screens:
+        return None
+
+    left = min(screen.geometry().left() for screen in screens)
+    top = min(screen.geometry().top() for screen in screens)
+    right = max(screen.geometry().right() + 1 for screen in screens)
+    bottom = max(screen.geometry().bottom() + 1 for screen in screens)
+    return WindowRect(left=left, top=top, right=right, bottom=bottom)
+
+
+def _win32_virtual_desktop_rect() -> WindowRect | None:
+    rect = user32.get_virtual_screen_rect()
+    return WindowRect(
+        left=int(rect.left),
+        top=int(rect.top),
+        right=int(rect.right),
+        bottom=int(rect.bottom),
     )
 
 
