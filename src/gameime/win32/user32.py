@@ -3,7 +3,20 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 
-from gameime.win32.constants import PROCESS_QUERY_LIMITED_INFORMATION
+from gameime.win32.constants import (
+    GWL_EXSTYLE,
+    HWND_TOPMOST,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+    SWP_NOACTIVATE,
+    SWP_NOMOVE,
+    SWP_NOSIZE,
+    SWP_SHOWWINDOW,
+    WS_EX_LAYERED,
+    WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT,
+)
 
 
 class RECT(ctypes.Structure):
@@ -39,6 +52,20 @@ _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
 _user32.GetWindowRect.restype = wintypes.BOOL
 _user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
 _user32.GetGUIThreadInfo.restype = wintypes.BOOL
+_user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+_user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+_user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+_user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+_user32.SetWindowPos.argtypes = [
+    wintypes.HWND,
+    wintypes.HWND,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.UINT,
+]
+_user32.SetWindowPos.restype = wintypes.BOOL
 
 _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 _kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -92,3 +119,25 @@ def get_process_image_path(process_id: int) -> str | None:
         return buffer.value
     finally:
         _kernel32.CloseHandle(handle)
+
+
+def apply_overlay_window_styles(hwnd: int) -> None:
+    current_style = _user32.GetWindowLongPtrW(wintypes.HWND(hwnd), GWL_EXSTYLE)
+    overlay_style = (
+        int(current_style)
+        | WS_EX_LAYERED
+        | WS_EX_TRANSPARENT
+        | WS_EX_TOPMOST
+        | WS_EX_TOOLWINDOW
+        | WS_EX_NOACTIVATE
+    )
+    _user32.SetWindowLongPtrW(wintypes.HWND(hwnd), GWL_EXSTYLE, overlay_style)
+    _user32.SetWindowPos(
+        wintypes.HWND(hwnd),
+        wintypes.HWND(HWND_TOPMOST),
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+    )
