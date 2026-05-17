@@ -27,8 +27,9 @@ class GameIMEApp:
         self._tracker = WindowTracker(config)
         self._relay = ChatRelayState()
         self._input_window = GameChatInputWindow()
+        self._schedule = QTimer.singleShot
         clipboard = QtTextClipboard(QApplication.clipboard())
-        self._sender = AsyncGameTextSender(clipboard=clipboard, schedule=QTimer.singleShot)
+        self._sender = AsyncGameTextSender(clipboard=clipboard, schedule=self._schedule)
         self._cancel_sender = GameTextSender(clipboard=clipboard)
         self._enter_listener = GlobalEnterListener()
         self._enter_listener.enter_pressed.connect(self._on_global_enter)
@@ -60,10 +61,24 @@ class GameIMEApp:
 
         assert snapshot is not None
         logger.debug("检测到目标游戏 Enter，准备打开输入盒 hwnd=%s", snapshot.hwnd)
-        QTimer.singleShot(
+        self._schedule(
             self._config.input_open_delay_ms,
-            lambda: self._input_window.open_for_target(snapshot.rect),
+            self._open_input_if_target_still_foreground,
         )
+
+    def _open_input_if_target_still_foreground(self) -> None:
+        snapshot = self._tracker.capture()
+        result = self._relay.on_open_timer(
+            is_target_window=self._tracker.is_target(snapshot),
+            foreground_hwnd=snapshot.hwnd if snapshot else None,
+        )
+        if result.action != ChatRelayAction.OPEN_INPUT:
+            logger.debug("输入盒延迟打开被取消，前台窗口已变化")
+            return
+
+        assert snapshot is not None
+        logger.debug("确认目标游戏仍在前台，打开输入盒 hwnd=%s", snapshot.hwnd)
+        self._input_window.open_for_target(snapshot.rect)
 
     def _on_input_submitted(self, text: str) -> None:
         result = self._relay.submit(text)
