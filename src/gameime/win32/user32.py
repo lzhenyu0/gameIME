@@ -15,6 +15,7 @@ from gameime.win32.constants import (
     SWP_NOSIZE,
     SWP_SHOWWINDOW,
     VK_CONTROL,
+    VK_ESCAPE,
     VK_RETURN,
     VK_V,
     WS_EX_LAYERED,
@@ -194,6 +195,10 @@ def send_ctrl_v() -> None:
 
 def send_enter() -> None:
     _send_key_events([(VK_RETURN, False), (VK_RETURN, True)])
+
+
+def send_escape() -> None:
+    _send_key_events([(VK_ESCAPE, False), (VK_ESCAPE, True)])
 
 
 def _send_key_events(events: list[tuple[int, bool]]) -> None:

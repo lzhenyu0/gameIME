@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gameime"
 version = "0.1.0"
-description = "DOTA2 等游戏使用的 Windows 中文输入法透明悬浮候选框"
+description = "DOTA2 等游戏使用的 Windows 中文输入中转工具"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

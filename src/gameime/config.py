@@ -14,6 +14,7 @@ class AppConfig:
         "valorant-win64-shipping.exe",
     )
     refresh_interval_ms: int = 30
+    input_open_delay_ms: int = 120
     debug: bool = True
     max_candidates: int = 9
     log_file: Path = Path.home() / "gameime.log"

@@ -19,6 +19,8 @@ class InputApi(Protocol):
 
     def send_enter(self) -> None: ...
 
+    def send_escape(self) -> None: ...
+
 
 class Sleeper(Protocol):
     def sleep(self, seconds: float) -> None: ...
@@ -58,3 +60,8 @@ class GameTextSender:
             self._sleeper.sleep(0.2)
         finally:
             self._clipboard.set_text(previous_text)
+
+    def cancel_chat(self, *, target_hwnd: int) -> None:
+        self._input.activate_window(target_hwnd)
+        self._sleeper.sleep(0.05)
+        self._input.send_escape()

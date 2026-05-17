@@ -48,6 +48,7 @@ def test_submit_empty_text_cancels() -> None:
     result = state.submit("   ")
 
     assert result.action == ChatRelayAction.CANCEL
+    assert result.target_hwnd == 100
     assert state.pending_target_hwnd is None
 
 
@@ -58,4 +59,5 @@ def test_cancel_clears_pending_target() -> None:
     result = state.cancel()
 
     assert result.action == ChatRelayAction.CANCEL
+    assert result.target_hwnd == 100
     assert state.pending_target_hwnd is None

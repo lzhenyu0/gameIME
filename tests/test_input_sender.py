@@ -27,6 +27,9 @@ class FakeInputApi:
     def send_enter(self) -> None:
         self.calls.append(("enter", None))
 
+    def send_escape(self) -> None:
+        self.calls.append(("escape", None))
+
 
 class FakeSleeper:
     def __init__(self) -> None:
@@ -63,3 +66,18 @@ def test_sender_ignores_empty_text() -> None:
 
     assert clipboard.values == []
     assert input_api.calls == []
+
+
+def test_sender_can_cancel_game_chat() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi()
+    sleeper = FakeSleeper()
+    sender = GameTextSender(clipboard=clipboard, input_api=input_api, sleeper=sleeper)
+
+    sender.cancel_chat(target_hwnd=100)
+
+    assert input_api.calls == [
+        ("activate", 100),
+        ("escape", None),
+    ]
+    assert clipboard.values == []

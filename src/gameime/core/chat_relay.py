@@ -46,7 +46,7 @@ class ChatRelayState:
         self.pending_target_hwnd = None
 
         if not target_hwnd or not normalized_text:
-            return ChatRelayResult(ChatRelayAction.CANCEL)
+            return ChatRelayResult(ChatRelayAction.CANCEL, target_hwnd=target_hwnd)
 
         return ChatRelayResult(
             ChatRelayAction.SEND_TEXT,
@@ -55,5 +55,6 @@ class ChatRelayState:
         )
 
     def cancel(self) -> ChatRelayResult:
+        target_hwnd = self.pending_target_hwnd
         self.pending_target_hwnd = None
-        return ChatRelayResult(ChatRelayAction.CANCEL)
+        return ChatRelayResult(ChatRelayAction.CANCEL, target_hwnd=target_hwnd)
