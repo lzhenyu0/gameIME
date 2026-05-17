@@ -112,7 +112,9 @@ class AsyncGameTextSender:
         self._busy = False
         self._target_hwnd: int | None = None
         self._previous_text = ""
+        self._sent_text = ""
         self._finished: Callable[[bool], None] | None = None
+        self._generation = 0
 
     def send_text(
         self,
@@ -127,58 +129,84 @@ class AsyncGameTextSender:
         if not text:
             return False
 
+        self._generation += 1
+        generation = self._generation
         self._busy = True
         self._target_hwnd = target_hwnd
         self._finished = finished
         self._previous_text = self._clipboard.text()
+        self._sent_text = text
         self._clipboard.set_text(text)
 
         if not self._input.activate_window(target_hwnd):
             logger.warning("激活游戏窗口失败 hwnd=%s", target_hwnd)
-            self._finish(False)
+            self._finish(False, generation)
             return True
 
-        self._schedule(self._timings.after_activate_ms, self._paste_after_activation)
+        self._schedule(
+            self._timings.after_activate_ms,
+            lambda: self._paste_after_activation(generation),
+        )
         return True
 
-    def _paste_after_activation(self) -> None:
+    def _paste_after_activation(self, generation: int) -> None:
+        if not self._is_current_generation(generation):
+            return
+
         target_hwnd = self._target_hwnd
         if target_hwnd is None:
-            self._finish(False)
+            self._finish(False, generation)
             return
 
         if not self._input.is_foreground_window(target_hwnd):
             logger.warning("游戏窗口未回到前台 hwnd=%s", target_hwnd)
-            self._finish(False)
+            self._finish(False, generation)
             return
 
         if not self._input.send_ctrl_v():
             logger.warning("发送 Ctrl+V 失败 hwnd=%s", target_hwnd)
-            self._finish(False)
+            self._finish(False, generation)
             return
 
-        self._schedule(self._timings.after_paste_ms, self._enter_after_paste)
+        self._schedule(
+            self._timings.after_paste_ms,
+            lambda: self._enter_after_paste(generation),
+        )
 
-    def _enter_after_paste(self) -> None:
+    def _enter_after_paste(self, generation: int) -> None:
+        if not self._is_current_generation(generation):
+            return
+
         target_hwnd = self._target_hwnd
         if target_hwnd is None:
-            self._finish(False)
+            self._finish(False, generation)
             return
 
         if not self._input.send_enter():
             logger.warning("发送 Enter 失败 hwnd=%s", target_hwnd)
-            self._finish(False)
+            self._finish(False, generation)
             return
 
-        self._schedule(self._timings.after_enter_ms, lambda: self._finish(True))
+        self._schedule(self._timings.after_enter_ms, lambda: self._finish(True, generation))
 
-    def _finish(self, success: bool) -> None:
+    def _finish(self, success: bool, generation: int | None = None) -> None:
+        if generation is not None and not self._is_current_generation(generation):
+            return
+
         finished = self._finished
         previous_text = self._previous_text
+        sent_text = self._sent_text
         self._busy = False
         self._target_hwnd = None
         self._previous_text = ""
+        self._sent_text = ""
         self._finished = None
-        self._clipboard.set_text(previous_text)
+        if self._clipboard.text() == sent_text:
+            self._clipboard.set_text(previous_text)
+        else:
+            logger.debug("剪贴板已被用户修改，跳过恢复")
         if finished is not None:
             finished(success)
+
+    def _is_current_generation(self, generation: int) -> bool:
+        return self._busy and generation == self._generation

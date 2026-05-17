@@ -219,3 +219,50 @@ def test_async_sender_rejects_second_send_while_busy() -> None:
     assert first is True
     assert second is False
     assert clipboard.values == ["你好"]
+
+
+def test_async_sender_ignores_stale_callbacks_from_previous_generation() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi()
+    scheduler = FakeScheduler()
+    results: list[bool] = []
+    sender = AsyncGameTextSender(
+        clipboard=clipboard,
+        input_api=input_api,
+        schedule=scheduler.schedule,
+    )
+
+    sender.send_text(target_hwnd=100, text="第一条", finished=results.append)
+    scheduler.run_next()
+    _, stale_enter_callback = scheduler.jobs.pop(0)
+    sender._finish(False)
+    input_api.calls.clear()
+    results.clear()
+
+    sender.send_text(target_hwnd=200, text="第二条", finished=results.append)
+    stale_enter_callback()
+
+    assert input_api.calls == [("activate", 200)]
+    assert results == []
+
+
+def test_async_sender_does_not_overwrite_user_clipboard_change() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi()
+    scheduler = FakeScheduler()
+    results: list[bool] = []
+    sender = AsyncGameTextSender(
+        clipboard=clipboard,
+        input_api=input_api,
+        schedule=scheduler.schedule,
+    )
+
+    sender.send_text(target_hwnd=100, text="你好", finished=results.append)
+    scheduler.run_next()
+    scheduler.run_next()
+    clipboard.value = "用户新复制"
+    scheduler.run_next()
+
+    assert clipboard.value == "用户新复制"
+    assert clipboard.values == ["你好"]
+    assert results == [True]
