@@ -107,6 +107,29 @@ class ChatRelayState:
             self.phase = ChatRelayPhase.FOCUS_LOST_PENDING
         return ChatRelayResult(ChatRelayAction.IGNORE)
 
+    def on_focus_restored(self) -> ChatRelayResult:
+        if self.phase == ChatRelayPhase.FOCUS_LOST_PENDING:
+            self.phase = ChatRelayPhase.INPUT_ACTIVE
+        return ChatRelayResult(ChatRelayAction.IGNORE)
+
+    def on_focus_lost_timer(
+        self,
+        *,
+        is_target_window: bool,
+        foreground_hwnd: int | None,
+    ) -> ChatRelayResult:
+        target_hwnd = self.pending_target_hwnd
+        if self.phase != ChatRelayPhase.FOCUS_LOST_PENDING or not target_hwnd:
+            return ChatRelayResult(ChatRelayAction.IGNORE)
+
+        self.pending_target_hwnd = None
+        if is_target_window and foreground_hwnd == target_hwnd:
+            self.phase = ChatRelayPhase.CANCELING
+            return ChatRelayResult(ChatRelayAction.CANCEL, target_hwnd=target_hwnd)
+
+        self.phase = ChatRelayPhase.IDLE
+        return ChatRelayResult(ChatRelayAction.CANCEL)
+
     def on_send_finished(self, *, success: bool) -> ChatRelayResult:
         self.pending_target_hwnd = None
         self.phase = ChatRelayPhase.IDLE if success else ChatRelayPhase.INPUT_ACTIVE
@@ -121,3 +144,7 @@ class ChatRelayState:
 
     def finish_sending(self) -> None:
         self.phase = ChatRelayPhase.IDLE
+
+    def finish_canceling(self) -> None:
+        if self.phase == ChatRelayPhase.CANCELING:
+            self.phase = ChatRelayPhase.IDLE

@@ -15,6 +15,7 @@ class AppConfig:
     )
     refresh_interval_ms: int = 30
     input_open_delay_ms: int = 120
+    focus_lost_check_delay_ms: int = 50
     debug: bool = True
     max_candidates: int = 9
     log_file: Path = Path.home() / "gameime.log"

@@ -15,6 +15,7 @@ class GameChatInputWindow(QWidget):
     submitted = Signal(str)
     canceled = Signal()
     focus_lost = Signal()
+    focus_restored = Signal()
 
     def __init__(self) -> None:
         super().__init__(
@@ -24,6 +25,7 @@ class GameChatInputWindow(QWidget):
             | Qt.WindowType.Tool,
         )
         self._close_on_deactivate = False
+        self._deactivate_reported = False
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._edit = QLineEdit()
         self._edit.setPlaceholderText("输入中文")
@@ -56,14 +58,17 @@ class GameChatInputWindow(QWidget):
         self.activateWindow()
         self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self._close_on_deactivate = True
+        self._deactivate_reported = False
 
     def close_input(self) -> None:
         self._close_on_deactivate = False
+        self._deactivate_reported = False
         self._edit.clear()
         self.hide()
 
     def hide_preserving_text(self) -> None:
         self._close_on_deactivate = False
+        self._deactivate_reported = False
         self.hide()
 
     def restore_input_focus(self) -> None:
@@ -72,6 +77,7 @@ class GameChatInputWindow(QWidget):
         self.activateWindow()
         self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self._close_on_deactivate = True
+        self._deactivate_reported = False
 
     @override
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
@@ -84,7 +90,12 @@ class GameChatInputWindow(QWidget):
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.WindowDeactivate and self._close_on_deactivate:
             self._close_on_deactivate = False
+            self._deactivate_reported = True
             self.focus_lost.emit()
+        elif event.type() == QEvent.Type.WindowActivate and self._deactivate_reported:
+            self._deactivate_reported = False
+            self._close_on_deactivate = True
+            self.focus_restored.emit()
         return super().event(event)
 
     def _submit(self) -> None:

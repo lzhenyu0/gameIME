@@ -7,7 +7,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from gameime.config import AppConfig
-from gameime.core.chat_relay import ChatRelayAction, ChatRelayState
+from gameime.core.chat_relay import ChatRelayAction, ChatRelayPhase, ChatRelayState
 from gameime.core.single_instance import SingleInstanceGuard
 from gameime.core.window_tracker import WindowTracker
 from gameime.logging_setup import setup_logging
@@ -36,6 +36,7 @@ class GameIMEApp:
         self._input_window.submitted.connect(self._on_input_submitted)
         self._input_window.canceled.connect(self._on_input_canceled)
         self._input_window.focus_lost.connect(self._on_input_focus_lost)
+        self._input_window.focus_restored.connect(self._on_input_focus_restored)
 
     def start(self) -> None:
         self._enter_listener.start()
@@ -104,6 +105,7 @@ class GameIMEApp:
             self._input_window.close_input()
             logger.debug("输入为空，取消游戏聊天 hwnd=%s", result.target_hwnd)
             self._cancel_sender.cancel_chat(target_hwnd=result.target_hwnd)
+            self._relay.finish_canceling()
         else:
             self._input_window.close_input()
 
@@ -120,7 +122,6 @@ class GameIMEApp:
         logger.warning("提交到游戏失败，恢复输入盒 hwnd=%s", target_hwnd)
         self._relay.restore_pending_target(target_hwnd)
         self._input_window.restore_input_focus()
-        self._relay.finish_sending()
 
     def _on_input_canceled(self) -> None:
         result = self._relay.cancel()
@@ -128,13 +129,38 @@ class GameIMEApp:
         if result.target_hwnd:
             logger.debug("取消游戏聊天 hwnd=%s", result.target_hwnd)
             self._cancel_sender.cancel_chat(target_hwnd=result.target_hwnd)
+        self._relay.finish_canceling()
 
     def _on_input_focus_lost(self) -> None:
-        result = self._relay.cancel()
+        self._relay.on_focus_lost()
+        if self._relay.phase != ChatRelayPhase.FOCUS_LOST_PENDING:
+            return
+
+        self._schedule(
+            self._config.focus_lost_check_delay_ms,
+            self._resolve_input_focus_lost,
+        )
+
+    def _on_input_focus_restored(self) -> None:
+        self._relay.on_focus_restored()
+
+    def _resolve_input_focus_lost(self) -> None:
+        snapshot = self._tracker.capture()
+        result = self._relay.on_focus_lost_timer(
+            is_target_window=self._tracker.is_target(snapshot),
+            foreground_hwnd=snapshot.hwnd if snapshot else None,
+        )
+        if result.action != ChatRelayAction.CANCEL:
+            return
+
         self._input_window.close_input()
         if result.target_hwnd:
-            logger.debug("输入盒失去焦点，取消游戏聊天 hwnd=%s", result.target_hwnd)
+            logger.debug("输入盒失去焦点回到游戏，取消游戏聊天 hwnd=%s", result.target_hwnd)
             self._cancel_sender.cancel_chat(target_hwnd=result.target_hwnd)
+            self._relay.finish_canceling()
+            return
+
+        logger.debug("输入盒失去焦点到非游戏窗口，仅关闭输入盒")
 
 
 def main() -> int:

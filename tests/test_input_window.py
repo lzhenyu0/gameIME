@@ -40,3 +40,19 @@ def test_programmatic_hide_does_not_emit_focus_lost() -> None:
         assert emitted == []
     finally:
         window.close()
+
+
+def test_input_window_emits_focus_restored_after_deactivate_and_activate() -> None:
+    _qt_app()
+    window = GameChatInputWindow()
+    emitted: list[bool] = []
+    window.focus_restored.connect(lambda: emitted.append(True))
+
+    try:
+        window.open_for_target(None)
+        QApplication.sendEvent(window, QEvent(QEvent.Type.WindowDeactivate))
+        QApplication.sendEvent(window, QEvent(QEvent.Type.WindowActivate))
+
+        assert emitted == [True]
+    finally:
+        window.close()
