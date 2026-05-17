@@ -13,6 +13,7 @@ from gameime.core.window_tracker import WindowTracker
 from gameime.logging_setup import setup_logging
 from gameime.ui.clipboard import QtTextClipboard
 from gameime.ui.input_window import GameChatInputWindow
+from gameime.ui.tray import GameIMETray
 from gameime.win32.input_sender import AsyncGameTextSender, GameTextSender
 from gameime.win32.keyboard_hook import GlobalEnterListener
 
@@ -31,6 +32,7 @@ class GameIMEApp:
         clipboard = QtTextClipboard(QApplication.clipboard())
         self._sender = AsyncGameTextSender(clipboard=clipboard, schedule=self._schedule)
         self._cancel_sender = GameTextSender(clipboard=clipboard)
+        self._tray = GameIMETray(log_file=config.log_file, quit_callback=QApplication.quit)
         self._enter_listener = GlobalEnterListener()
         self._enter_listener.enter_pressed.connect(self._on_global_enter)
         self._input_window.submitted.connect(self._on_input_submitted)
@@ -40,12 +42,14 @@ class GameIMEApp:
 
     def start(self) -> None:
         self._enter_listener.start()
+        self._tray.show()
         logger.info(
             "游戏中文输入中转器已启动，目标进程=%s",
             ",".join(self._config.target_processes),
         )
 
     def stop(self) -> None:
+        self._tray.hide()
         self._enter_listener.stop()
 
     def _on_global_enter(self) -> None:
@@ -172,6 +176,7 @@ def main() -> int:
             return 0
 
         qt_app = QApplication(sys.argv)
+        qt_app.setQuitOnLastWindowClosed(False)
         gameime_app = GameIMEApp(config)
         qt_app.aboutToQuit.connect(gameime_app.stop)
         gameime_app.start()
