@@ -8,6 +8,11 @@ from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
 
 from gameime.core.window_tracker import WindowRect
 
+CHAT_INPUT_WIDTH = 500
+CHAT_INPUT_HEIGHT = 52
+CHAT_INPUT_MARGIN = 16
+CHAT_INPUT_VERTICAL_RATIO = 0.8
+
 
 class GameChatInputWindow(QWidget):
     """临时获取焦点的中文输入盒。"""
@@ -48,7 +53,7 @@ class GameChatInputWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._edit)
-        self.resize(500, 52)
+        self.resize(CHAT_INPUT_WIDTH, CHAT_INPUT_HEIGHT)
 
     def open_for_target(self, target_rect: WindowRect | None) -> None:
         self._edit.clear()
@@ -105,4 +110,28 @@ class GameChatInputWindow(QWidget):
 def _anchor_point(target_rect: WindowRect | None) -> QPoint:
     if target_rect is None:
         return QPoint(120, 120)
-    return QPoint(target_rect.left + 80, target_rect.top + 80)
+
+    desired_x = target_rect.left + (target_rect.width - CHAT_INPUT_WIDTH) // 2
+    desired_y = (
+        target_rect.top
+        + int(target_rect.height * CHAT_INPUT_VERTICAL_RATIO)
+        - CHAT_INPUT_HEIGHT // 2
+    )
+    return QPoint(
+        _clamp(
+            desired_x,
+            target_rect.left + CHAT_INPUT_MARGIN,
+            target_rect.right - CHAT_INPUT_WIDTH - CHAT_INPUT_MARGIN,
+        ),
+        _clamp(
+            desired_y,
+            target_rect.top + CHAT_INPUT_MARGIN,
+            target_rect.bottom - CHAT_INPUT_HEIGHT - CHAT_INPUT_MARGIN,
+        ),
+    )
+
+
+def _clamp(value: int, minimum: int, maximum: int) -> int:
+    if maximum < minimum:
+        return minimum
+    return max(minimum, min(value, maximum))

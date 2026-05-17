@@ -1,7 +1,13 @@
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication
 
-from gameime.ui.input_window import GameChatInputWindow
+from gameime.core.window_tracker import WindowRect
+from gameime.ui.input_window import (
+    CHAT_INPUT_HEIGHT,
+    CHAT_INPUT_WIDTH,
+    GameChatInputWindow,
+    _anchor_point,
+)
 
 
 def _qt_app() -> QApplication:
@@ -56,3 +62,23 @@ def test_input_window_emits_focus_restored_after_deactivate_and_activate() -> No
         assert emitted == [True]
     finally:
         window.close()
+
+
+def test_anchor_point_places_input_near_center_and_bottom_fifth() -> None:
+    rect = WindowRect(left=0, top=0, right=1920, bottom=1080)
+
+    point = _anchor_point(rect)
+
+    assert point.x() == (1920 - CHAT_INPUT_WIDTH) // 2
+    assert point.y() == int(1080 * 0.8) - CHAT_INPUT_HEIGHT // 2
+
+
+def test_anchor_point_clamps_inside_target_window() -> None:
+    rect = WindowRect(left=100, top=100, right=700, bottom=260)
+
+    point = _anchor_point(rect)
+
+    assert point.x() >= rect.left + 16
+    assert point.y() >= rect.top + 16
+    assert point.x() + CHAT_INPUT_WIDTH <= rect.right - 16
+    assert point.y() + CHAT_INPUT_HEIGHT <= rect.bottom - 16
