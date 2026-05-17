@@ -34,6 +34,7 @@ class GameIMEApp:
         self._enter_listener.enter_pressed.connect(self._on_global_enter)
         self._input_window.submitted.connect(self._on_input_submitted)
         self._input_window.canceled.connect(self._on_input_canceled)
+        self._input_window.focus_lost.connect(self._on_input_focus_lost)
 
     def start(self) -> None:
         self._enter_listener.start()
@@ -111,6 +112,13 @@ class GameIMEApp:
         self._input_window.close_input()
         if result.target_hwnd:
             logger.debug("取消游戏聊天 hwnd=%s", result.target_hwnd)
+            self._cancel_sender.cancel_chat(target_hwnd=result.target_hwnd)
+
+    def _on_input_focus_lost(self) -> None:
+        result = self._relay.cancel()
+        self._input_window.close_input()
+        if result.target_hwnd:
+            logger.debug("输入盒失去焦点，取消游戏聊天 hwnd=%s", result.target_hwnd)
             self._cancel_sender.cancel_chat(target_hwnd=result.target_hwnd)
 
 

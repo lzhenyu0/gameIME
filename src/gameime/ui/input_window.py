@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import override
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
 
@@ -14,6 +14,7 @@ class GameChatInputWindow(QWidget):
 
     submitted = Signal(str)
     canceled = Signal()
+    focus_lost = Signal()
 
     def __init__(self) -> None:
         super().__init__(
@@ -22,6 +23,7 @@ class GameChatInputWindow(QWidget):
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool,
         )
+        self._close_on_deactivate = False
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._edit = QLineEdit()
         self._edit.setPlaceholderText("输入中文")
@@ -53,12 +55,15 @@ class GameChatInputWindow(QWidget):
         self.raise_()
         self.activateWindow()
         self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self._close_on_deactivate = True
 
     def close_input(self) -> None:
+        self._close_on_deactivate = False
         self._edit.clear()
         self.hide()
 
     def hide_preserving_text(self) -> None:
+        self._close_on_deactivate = False
         self.hide()
 
     def restore_input_focus(self) -> None:
@@ -66,6 +71,7 @@ class GameChatInputWindow(QWidget):
         self.raise_()
         self.activateWindow()
         self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self._close_on_deactivate = True
 
     @override
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
@@ -73,6 +79,13 @@ class GameChatInputWindow(QWidget):
             self.canceled.emit()
             return
         super().keyPressEvent(event)
+
+    @override
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.WindowDeactivate and self._close_on_deactivate:
+            self._close_on_deactivate = False
+            self.focus_lost.emit()
+        return super().event(event)
 
     def _submit(self) -> None:
         self.submitted.emit(self._edit.text())
