@@ -6,11 +6,17 @@ from ctypes import wintypes
 from gameime.win32.constants import (
     GWL_EXSTYLE,
     HWND_TOPMOST,
+    INPUT_KEYBOARD,
+    KEYEVENTF_KEYUP,
     PROCESS_QUERY_LIMITED_INFORMATION,
+    SW_RESTORE,
     SWP_NOACTIVATE,
     SWP_NOMOVE,
     SWP_NOSIZE,
     SWP_SHOWWINDOW,
+    VK_CONTROL,
+    VK_RETURN,
+    VK_V,
     WS_EX_LAYERED,
     WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
@@ -42,6 +48,27 @@ class GUITHREADINFO(ctypes.Structure):
     ]
 
 
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+    ]
+
+
+class InputUnion(ctypes.Union):
+    _fields_ = [("ki", KEYBDINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [
+        ("type", wintypes.DWORD),
+        ("union", InputUnion),
+    ]
+
+
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
@@ -66,6 +93,12 @@ _user32.SetWindowPos.argtypes = [
     wintypes.UINT,
 ]
 _user32.SetWindowPos.restype = wintypes.BOOL
+_user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+_user32.SetForegroundWindow.restype = wintypes.BOOL
+_user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+_user32.ShowWindow.restype = wintypes.BOOL
+_user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+_user32.SendInput.restype = wintypes.UINT
 
 _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 _kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -141,3 +174,39 @@ def apply_overlay_window_styles(hwnd: int) -> None:
         0,
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
     )
+
+
+def activate_window(hwnd: int) -> None:
+    _user32.ShowWindow(wintypes.HWND(hwnd), SW_RESTORE)
+    _user32.SetForegroundWindow(wintypes.HWND(hwnd))
+
+
+def send_ctrl_v() -> None:
+    _send_key_events(
+        [
+            (VK_CONTROL, False),
+            (VK_V, False),
+            (VK_V, True),
+            (VK_CONTROL, True),
+        ]
+    )
+
+
+def send_enter() -> None:
+    _send_key_events([(VK_RETURN, False), (VK_RETURN, True)])
+
+
+def _send_key_events(events: list[tuple[int, bool]]) -> None:
+    inputs = (INPUT * len(events))()
+    for index, (virtual_key, is_key_up) in enumerate(events):
+        flags = KEYEVENTF_KEYUP if is_key_up else 0
+        inputs[index].type = INPUT_KEYBOARD
+        inputs[index].union.ki = KEYBDINPUT(
+            wVk=virtual_key,
+            wScan=0,
+            dwFlags=flags,
+            time=0,
+            dwExtraInfo=None,
+        )
+
+    _user32.SendInput(len(inputs), inputs, ctypes.sizeof(INPUT))
