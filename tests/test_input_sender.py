@@ -17,10 +17,21 @@ class FakeClipboard:
 
 
 class FakeInputApi:
-    def __init__(self, *, activate_result: bool = True, foreground_result: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        activate_result: bool = True,
+        foreground_result: bool = True,
+        window_result: bool = True,
+    ) -> None:
         self.calls: list[tuple[str, int | None]] = []
         self.activate_result = activate_result
         self.foreground_result = foreground_result
+        self.window_result = window_result
+
+    def is_window(self, hwnd: int) -> bool:
+        self.calls.append(("is_window", hwnd))
+        return self.window_result
 
     def activate_window(self, hwnd: int) -> bool:
         self.calls.append(("activate", hwnd))
@@ -75,6 +86,7 @@ def test_sender_sets_clipboard_pastes_enters_and_restores() -> None:
     assert result is True
     assert clipboard.values == ["你好", "原剪贴板"]
     assert input_api.calls == [
+        ("is_window", 100),
         ("activate", 100),
         ("foreground", 100),
         ("ctrl_v", None),
@@ -106,7 +118,7 @@ def test_sender_aborts_when_game_window_cannot_be_activated() -> None:
 
     assert result is False
     assert clipboard.values == ["你好", "原剪贴板"]
-    assert input_api.calls == [("activate", 100)]
+    assert input_api.calls == [("is_window", 100), ("activate", 100)]
 
 
 def test_sender_aborts_when_game_does_not_become_foreground() -> None:
@@ -120,6 +132,7 @@ def test_sender_aborts_when_game_does_not_become_foreground() -> None:
     assert result is False
     assert clipboard.values == ["你好", "原剪贴板"]
     assert input_api.calls == [
+        ("is_window", 100),
         ("activate", 100),
         ("foreground", 100),
     ]
@@ -134,6 +147,7 @@ def test_sender_can_cancel_game_chat() -> None:
     sender.cancel_chat(target_hwnd=100)
 
     assert input_api.calls == [
+        ("is_window", 100),
         ("activate", 100),
         ("escape", None),
     ]
@@ -155,11 +169,12 @@ def test_async_sender_schedules_paste_enter_and_clipboard_restore() -> None:
 
     assert accepted is True
     assert clipboard.values == ["你好"]
-    assert input_api.calls == [("activate", 100)]
+    assert input_api.calls == [("is_window", 100), ("activate", 100)]
     assert results == []
 
     assert scheduler.run_next() == 150
     assert input_api.calls == [
+        ("is_window", 100),
         ("activate", 100),
         ("foreground", 100),
         ("ctrl_v", None),
@@ -168,6 +183,7 @@ def test_async_sender_schedules_paste_enter_and_clipboard_restore() -> None:
 
     assert scheduler.run_next() == 80
     assert input_api.calls == [
+        ("is_window", 100),
         ("activate", 100),
         ("foreground", 100),
         ("ctrl_v", None),
@@ -197,6 +213,7 @@ def test_async_sender_restores_clipboard_when_game_does_not_become_foreground() 
     assert scheduler.run_next() == 150
     assert clipboard.values == ["你好", "原剪贴板"]
     assert input_api.calls == [
+        ("is_window", 100),
         ("activate", 100),
         ("foreground", 100),
     ]
@@ -242,7 +259,7 @@ def test_async_sender_ignores_stale_callbacks_from_previous_generation() -> None
     sender.send_text(target_hwnd=200, text="第二条", finished=results.append)
     stale_enter_callback()
 
-    assert input_api.calls == [("activate", 200)]
+    assert input_api.calls == [("is_window", 200), ("activate", 200)]
     assert results == []
 
 
@@ -266,3 +283,35 @@ def test_async_sender_does_not_overwrite_user_clipboard_change() -> None:
     assert clipboard.value == "用户新复制"
     assert clipboard.values == ["你好"]
     assert results == [True]
+
+
+def test_async_sender_rejects_invalid_target_window() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi(window_result=False)
+    scheduler = FakeScheduler()
+    results: list[bool] = []
+    sender = AsyncGameTextSender(
+        clipboard=clipboard,
+        input_api=input_api,
+        schedule=scheduler.schedule,
+    )
+
+    accepted = sender.send_text(target_hwnd=100, text="你好", finished=results.append)
+
+    assert accepted is False
+    assert input_api.calls == [("is_window", 100)]
+    assert clipboard.values == []
+    assert scheduler.jobs == []
+    assert results == []
+
+
+def test_cancel_chat_ignores_invalid_target_window() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi(window_result=False)
+    sleeper = FakeSleeper()
+    sender = GameTextSender(clipboard=clipboard, input_api=input_api, sleeper=sleeper)
+
+    sender.cancel_chat(target_hwnd=100)
+
+    assert input_api.calls == [("is_window", 100)]
+    assert sleeper.delays == []

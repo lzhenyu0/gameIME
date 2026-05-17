@@ -97,6 +97,8 @@ _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 _user32.GetForegroundWindow.restype = wintypes.HWND
+_user32.IsWindow.argtypes = [wintypes.HWND]
+_user32.IsWindow.restype = wintypes.BOOL
 _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 _user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
@@ -146,6 +148,10 @@ _kernel32.CloseHandle.restype = wintypes.BOOL
 
 def get_foreground_window() -> int:
     return int(_user32.GetForegroundWindow() or 0)
+
+
+def is_window(hwnd: int) -> bool:
+    return bool(_user32.IsWindow(wintypes.HWND(hwnd)))
 
 
 def get_window_thread_process_id(hwnd: int) -> tuple[int, int | None]:

@@ -18,6 +18,8 @@ class ClipboardApi(Protocol):
 
 
 class InputApi(Protocol):
+    def is_window(self, hwnd: int) -> bool: ...
+
     def activate_window(self, hwnd: int) -> bool: ...
 
     def is_foreground_window(self, hwnd: int) -> bool: ...
@@ -62,6 +64,9 @@ class GameTextSender:
     def send_text(self, *, target_hwnd: int, text: str) -> bool:
         if not text:
             return False
+        if not self._input.is_window(target_hwnd):
+            logger.warning("目标游戏窗口已失效 hwnd=%s", target_hwnd)
+            return False
 
         previous_text = self._clipboard.text()
         self._clipboard.set_text(text)
@@ -89,6 +94,10 @@ class GameTextSender:
             self._clipboard.set_text(previous_text)
 
     def cancel_chat(self, *, target_hwnd: int) -> None:
+        if not self._input.is_window(target_hwnd):
+            logger.warning("目标游戏窗口已失效，跳过取消聊天 hwnd=%s", target_hwnd)
+            return
+
         self._input.activate_window(target_hwnd)
         self._sleeper.sleep(0.05)
         self._input.send_escape()
@@ -127,6 +136,9 @@ class AsyncGameTextSender:
             logger.warning("发送器正忙，拒绝新的提交 hwnd=%s", target_hwnd)
             return False
         if not text:
+            return False
+        if not self._input.is_window(target_hwnd):
+            logger.warning("目标游戏窗口已失效 hwnd=%s", target_hwnd)
             return False
 
         self._generation += 1
