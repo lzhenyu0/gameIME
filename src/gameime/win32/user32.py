@@ -96,10 +96,17 @@ _user32.SetWindowPos.argtypes = [
 _user32.SetWindowPos.restype = wintypes.BOOL
 _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 _user32.SetForegroundWindow.restype = wintypes.BOOL
+_user32.BringWindowToTop.argtypes = [wintypes.HWND]
+_user32.BringWindowToTop.restype = wintypes.BOOL
+_user32.SetFocus.argtypes = [wintypes.HWND]
+_user32.SetFocus.restype = wintypes.HWND
+_user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+_user32.AttachThreadInput.restype = wintypes.BOOL
 _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 _user32.ShowWindow.restype = wintypes.BOOL
 _user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 _user32.SendInput.restype = wintypes.UINT
+_kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
 _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 _kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -177,13 +184,38 @@ def apply_overlay_window_styles(hwnd: int) -> None:
     )
 
 
-def activate_window(hwnd: int) -> None:
-    _user32.ShowWindow(wintypes.HWND(hwnd), SW_RESTORE)
-    _user32.SetForegroundWindow(wintypes.HWND(hwnd))
+def activate_window(hwnd: int) -> bool:
+    target_hwnd = wintypes.HWND(hwnd)
+    current_thread_id = int(_kernel32.GetCurrentThreadId())
+    target_thread_id, _ = get_window_thread_process_id(hwnd)
+    foreground_hwnd = get_foreground_window()
+    foreground_thread_id, _ = (
+        get_window_thread_process_id(foreground_hwnd) if foreground_hwnd else (0, None)
+    )
+
+    attached_threads: list[int] = []
+    for thread_id in {target_thread_id, foreground_thread_id}:
+        if thread_id and thread_id != current_thread_id:
+            if _user32.AttachThreadInput(current_thread_id, thread_id, True):
+                attached_threads.append(thread_id)
+
+    try:
+        _user32.ShowWindow(target_hwnd, SW_RESTORE)
+        _user32.BringWindowToTop(target_hwnd)
+        foreground_ok = bool(_user32.SetForegroundWindow(target_hwnd))
+        _user32.SetFocus(target_hwnd)
+        return foreground_ok or is_foreground_window(hwnd)
+    finally:
+        for thread_id in attached_threads:
+            _user32.AttachThreadInput(current_thread_id, thread_id, False)
 
 
-def send_ctrl_v() -> None:
-    _send_key_events(
+def is_foreground_window(hwnd: int) -> bool:
+    return get_foreground_window() == hwnd
+
+
+def send_ctrl_v() -> bool:
+    return _send_key_events(
         [
             (VK_CONTROL, False),
             (VK_V, False),
@@ -193,15 +225,15 @@ def send_ctrl_v() -> None:
     )
 
 
-def send_enter() -> None:
-    _send_key_events([(VK_RETURN, False), (VK_RETURN, True)])
+def send_enter() -> bool:
+    return _send_key_events([(VK_RETURN, False), (VK_RETURN, True)])
 
 
-def send_escape() -> None:
-    _send_key_events([(VK_ESCAPE, False), (VK_ESCAPE, True)])
+def send_escape() -> bool:
+    return _send_key_events([(VK_ESCAPE, False), (VK_ESCAPE, True)])
 
 
-def _send_key_events(events: list[tuple[int, bool]]) -> None:
+def _send_key_events(events: list[tuple[int, bool]]) -> bool:
     inputs = (INPUT * len(events))()
     for index, (virtual_key, is_key_up) in enumerate(events):
         flags = KEYEVENTF_KEYUP if is_key_up else 0
@@ -214,4 +246,5 @@ def _send_key_events(events: list[tuple[int, bool]]) -> None:
             dwExtraInfo=None,
         )
 
-    _user32.SendInput(len(inputs), inputs, ctypes.sizeof(INPUT))
+    sent_count = _user32.SendInput(len(inputs), inputs, ctypes.sizeof(INPUT))
+    return int(sent_count) == len(inputs)

@@ -61,3 +61,13 @@ def test_cancel_clears_pending_target() -> None:
     assert result.action == ChatRelayAction.CANCEL
     assert result.target_hwnd == 100
     assert state.pending_target_hwnd is None
+
+
+def test_restore_pending_target_allows_retry_after_send_failure() -> None:
+    state = ChatRelayState()
+
+    state.restore_pending_target(100)
+    result = state.submit("你好")
+
+    assert result.action == ChatRelayAction.SEND_TEXT
+    assert result.target_hwnd == 100

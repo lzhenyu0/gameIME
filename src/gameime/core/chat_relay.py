@@ -58,3 +58,6 @@ class ChatRelayState:
         target_hwnd = self.pending_target_hwnd
         self.pending_target_hwnd = None
         return ChatRelayResult(ChatRelayAction.CANCEL, target_hwnd=target_hwnd)
+
+    def restore_pending_target(self, target_hwnd: int) -> None:
+        self.pending_target_hwnd = target_hwnd

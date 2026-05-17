@@ -64,17 +64,26 @@ class GameIMEApp:
 
     def _on_input_submitted(self, text: str) -> None:
         result = self._relay.submit(text)
-        self._input_window.close_input()
         if result.action == ChatRelayAction.SEND_TEXT and result.target_hwnd:
+            self._input_window.hide_preserving_text()
             logger.debug(
                 "提交中文到游戏 hwnd=%s text_length=%s",
                 result.target_hwnd,
                 len(result.text),
             )
-            self._sender.send_text(target_hwnd=result.target_hwnd, text=result.text)
+            if self._sender.send_text(target_hwnd=result.target_hwnd, text=result.text):
+                self._input_window.close_input()
+                return
+
+            logger.warning("提交到游戏失败，恢复输入盒 hwnd=%s", result.target_hwnd)
+            self._relay.restore_pending_target(result.target_hwnd)
+            self._input_window.restore_input_focus()
         elif result.target_hwnd:
+            self._input_window.close_input()
             logger.debug("输入为空，取消游戏聊天 hwnd=%s", result.target_hwnd)
             self._sender.cancel_chat(target_hwnd=result.target_hwnd)
+        else:
+            self._input_window.close_input()
 
     def _on_input_canceled(self) -> None:
         result = self._relay.cancel()

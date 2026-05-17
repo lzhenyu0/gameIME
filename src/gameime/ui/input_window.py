@@ -58,6 +58,15 @@ class GameChatInputWindow(QWidget):
         self._edit.clear()
         self.hide()
 
+    def hide_preserving_text(self) -> None:
+        self.hide()
+
+    def restore_input_focus(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
     @override
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:

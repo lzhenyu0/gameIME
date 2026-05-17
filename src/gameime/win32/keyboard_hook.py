@@ -7,7 +7,13 @@ from typing import ClassVar
 
 from PySide6.QtCore import QObject, Signal
 
-from gameime.win32.constants import VK_RETURN, WH_KEYBOARD_LL, WM_KEYDOWN, WM_SYSKEYDOWN
+from gameime.win32.constants import (
+    LLKHF_INJECTED,
+    VK_RETURN,
+    WH_KEYBOARD_LL,
+    WM_KEYDOWN,
+    WM_SYSKEYDOWN,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +53,9 @@ _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
 
-def is_enter_keydown(*, message: int, vk_code: int) -> bool:
+def is_enter_keydown(*, message: int, vk_code: int, flags: int = 0) -> bool:
+    if flags & LLKHF_INJECTED:
+        return False
     return message in {WM_KEYDOWN, WM_SYSKEYDOWN} and vk_code == VK_RETURN
 
 
@@ -83,6 +91,10 @@ class GlobalEnterListener(QObject):
     def _handle_keyboard_event(self, code: int, w_param: int, l_param: int) -> int:
         if code >= 0:
             keyboard = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-            if is_enter_keydown(message=int(w_param), vk_code=int(keyboard.vkCode)):
+            if is_enter_keydown(
+                message=int(w_param),
+                vk_code=int(keyboard.vkCode),
+                flags=int(keyboard.flags),
+            ):
                 self.enter_pressed.emit()
         return _user32.CallNextHookEx(wintypes.HHOOK(self._hook or 0), code, w_param, l_param)

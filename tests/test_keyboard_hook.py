@@ -15,3 +15,7 @@ def test_non_enter_key_is_ignored() -> None:
 
 def test_enter_keyup_is_ignored() -> None:
     assert is_enter_keydown(message=0x0101, vk_code=0x0D) is False
+
+
+def test_injected_enter_keydown_is_ignored() -> None:
+    assert is_enter_keydown(message=0x0100, vk_code=0x0D, flags=0x10) is False
