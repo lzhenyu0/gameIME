@@ -48,3 +48,5 @@ python -m venv .venv
 .\.venv\Scripts\python -m ruff check .
 .\scripts\build_exe.ps1
 ```
+
+打包脚本使用 `scripts/gameime.spec` 排除未使用的 Qt 资源，避免 PySide6 默认收集过多插件导致 exe 体积过大。
