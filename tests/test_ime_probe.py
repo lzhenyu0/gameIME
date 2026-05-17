@@ -7,7 +7,12 @@ class FakeImm32:
         self.released: list[tuple[int, int]] = []
         self.context: int | None = 100
         self.composition = "nihao"
-        self.candidate_list = CandidateList(("你好", "拟好"), selection=0, page_start=0, page_size=2)
+        self.candidate_list = CandidateList(
+            ("你好", "拟好"),
+            selection=0,
+            page_start=0,
+            page_size=2,
+        )
         self.raise_on_candidates = False
 
     def get_ime_context(self, hwnd: int) -> int | None:

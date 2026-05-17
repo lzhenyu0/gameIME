@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import ctypes
 import struct
-from dataclasses import dataclass
-
 from ctypes import wintypes
+from dataclasses import dataclass
 
 from gameime.win32.constants import GCS_COMPSTR
 

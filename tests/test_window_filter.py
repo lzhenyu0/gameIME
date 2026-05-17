@@ -10,7 +10,10 @@ def test_target_process_matching_is_case_insensitive() -> None:
 
 
 def test_target_process_matching_accepts_full_path() -> None:
-    assert is_target_process(r"C:\Riot Games\VALORANT-Win64-Shipping.exe", ("valorant-win64-shipping.exe",))
+    assert is_target_process(
+        r"C:\Riot Games\VALORANT-Win64-Shipping.exe",
+        ("valorant-win64-shipping.exe",),
+    )
 
 
 def test_empty_process_name_is_not_target() -> None:
