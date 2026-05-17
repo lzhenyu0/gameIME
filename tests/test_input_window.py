@@ -10,6 +10,19 @@ from gameime.ui.input_window import (
 )
 
 
+class FakeFocusScheduler:
+    def __init__(self) -> None:
+        self.jobs: list[tuple[int, object]] = []
+
+    def schedule(self, delay_ms: int, callback) -> None:  # noqa: ANN001
+        self.jobs.append((delay_ms, callback))
+
+    def run_next(self) -> int:
+        delay_ms, callback = self.jobs.pop(0)
+        callback()
+        return delay_ms
+
+
 def _qt_app() -> QApplication:
     app = QApplication.instance()
     if app is None:
@@ -60,6 +73,42 @@ def test_input_window_emits_focus_restored_after_deactivate_and_activate() -> No
         QApplication.sendEvent(window, QEvent(QEvent.Type.WindowActivate))
 
         assert emitted == [True]
+    finally:
+        window.close()
+
+
+def test_open_for_target_uses_native_activation_for_first_focus_request() -> None:
+    _qt_app()
+    activated_hwnds: list[int] = []
+    window = GameChatInputWindow(
+        window_activator=lambda hwnd: activated_hwnds.append(hwnd) or True,
+        focus_retry_delays_ms=(),
+    )
+
+    try:
+        window.open_for_target(None)
+
+        assert activated_hwnds == [int(window.winId())]
+    finally:
+        window.close()
+
+
+def test_stale_focus_retry_is_ignored_after_input_closes() -> None:
+    _qt_app()
+    scheduler = FakeFocusScheduler()
+    activated_hwnds: list[int] = []
+    window = GameChatInputWindow(
+        window_activator=lambda hwnd: activated_hwnds.append(hwnd) or True,
+        focus_retry_delays_ms=(80,),
+        schedule=scheduler.schedule,
+    )
+
+    try:
+        window.open_for_target(None)
+        window.close_input()
+
+        assert scheduler.run_next() == 80
+        assert activated_hwnds == [int(window.winId())]
     finally:
         window.close()
 

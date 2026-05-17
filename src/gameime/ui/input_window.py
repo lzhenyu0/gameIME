@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
 from typing import override
 
-from PySide6.QtCore import QEvent, QPoint, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication, QLineEdit, QVBoxLayout, QWidget
 
 from gameime.core.window_tracker import WindowRect
 from gameime.win32 import user32
 
+logger = logging.getLogger(__name__)
+
 CHAT_INPUT_WIDTH = 500
 CHAT_INPUT_HEIGHT = 52
 CHAT_INPUT_MARGIN = 16
 CHAT_INPUT_VERTICAL_RATIO = 0.8
+FOCUS_RETRY_DELAYS_MS = (0, 80)
+WindowActivator = Callable[[int], bool]
+FocusScheduler = Callable[[int, Callable[[], None]], None]
 
 
 class GameChatInputWindow(QWidget):
@@ -23,7 +30,13 @@ class GameChatInputWindow(QWidget):
     focus_lost = Signal()
     focus_restored = Signal()
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        window_activator: WindowActivator = user32.activate_window,
+        focus_retry_delays_ms: tuple[int, ...] = FOCUS_RETRY_DELAYS_MS,
+        schedule: FocusScheduler | None = None,
+    ) -> None:
         super().__init__(
             None,
             Qt.WindowType.FramelessWindowHint
@@ -32,6 +45,10 @@ class GameChatInputWindow(QWidget):
         )
         self._close_on_deactivate = False
         self._deactivate_reported = False
+        self._focus_generation = 0
+        self._window_activator = window_activator
+        self._focus_retry_delays_ms = focus_retry_delays_ms
+        self._schedule = schedule or QTimer.singleShot
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._edit = QLineEdit()
         self._edit.setPlaceholderText("输入中文")
@@ -57,33 +74,35 @@ class GameChatInputWindow(QWidget):
         self.resize(CHAT_INPUT_WIDTH, CHAT_INPUT_HEIGHT)
 
     def open_for_target(self, target_rect: WindowRect | None) -> None:
+        self._close_on_deactivate = False
+        self._deactivate_reported = False
         self._edit.clear()
         self.move(_anchor_point(target_rect))
         self.show()
-        self.raise_()
-        self.activateWindow()
-        self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self._request_input_focus("open")
         self._close_on_deactivate = True
-        self._deactivate_reported = False
+        logger.debug("输入盒已打开并请求焦点")
 
     def close_input(self) -> None:
+        self._focus_generation += 1
         self._close_on_deactivate = False
         self._deactivate_reported = False
         self._edit.clear()
         self.hide()
 
     def hide_preserving_text(self) -> None:
+        self._focus_generation += 1
         self._close_on_deactivate = False
         self._deactivate_reported = False
         self.hide()
 
     def restore_input_focus(self) -> None:
-        self.show()
-        self.raise_()
-        self.activateWindow()
-        self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
-        self._close_on_deactivate = True
+        self._close_on_deactivate = False
         self._deactivate_reported = False
+        self.show()
+        self._request_input_focus("restore")
+        self._close_on_deactivate = True
+        logger.debug("输入盒已恢复并请求焦点")
 
     @override
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
@@ -106,6 +125,43 @@ class GameChatInputWindow(QWidget):
 
     def _submit(self) -> None:
         self.submitted.emit(self._edit.text())
+
+    def _request_input_focus(self, reason: str) -> None:
+        self._focus_generation += 1
+        generation = self._focus_generation
+        self._activate_input_window(generation=generation, reason=reason)
+        for delay_ms in self._focus_retry_delays_ms:
+            self._schedule(
+                delay_ms,
+                lambda generation=generation, delay_ms=delay_ms: self._activate_input_window(
+                    generation=generation,
+                    reason=f"{reason}_retry_{delay_ms}ms",
+                ),
+            )
+
+    def _activate_input_window(self, *, generation: int, reason: str) -> None:
+        if generation != self._focus_generation or not self.isVisible():
+            logger.debug("跳过过期输入盒焦点请求 reason=%s", reason)
+            return
+
+        hwnd = int(self.winId())
+        self.raise_()
+        try:
+            native_ok = self._window_activator(hwnd)
+        except OSError:
+            native_ok = False
+            logger.exception("原生激活输入盒失败 hwnd=%s reason=%s", hwnd, reason)
+
+        self.activateWindow()
+        self._edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        logger.debug(
+            "请求输入盒焦点 reason=%s hwnd=%s native_ok=%s active=%s edit_focus=%s",
+            reason,
+            hwnd,
+            native_ok,
+            self.isActiveWindow(),
+            self._edit.hasFocus(),
+        )
 
 
 def _anchor_point(
