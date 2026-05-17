@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 from gameime.config import AppConfig
 from gameime.core.ime_probe import IMEProbe
 from gameime.core.overlay_state import OverlayState
+from gameime.core.single_instance import SingleInstanceGuard
 from gameime.core.window_tracker import WindowSnapshot, WindowTracker
 from gameime.logging_setup import setup_logging
 from gameime.ui.overlay_window import OverlayWindow
@@ -24,6 +25,7 @@ class GameIMEApp:
         self._tracker = WindowTracker(config)
         self._probe = IMEProbe()
         self._window = OverlayWindow()
+        self._last_diagnostics: str | None = None
         self._timer = QTimer()
         self._timer.setInterval(config.refresh_interval_ms)
         self._timer.timeout.connect(self.refresh)
@@ -46,9 +48,15 @@ class GameIMEApp:
         self._window.show_state(state, snapshot.rect)
 
     def _read_overlay_state(self, snapshot: WindowSnapshot) -> OverlayState:
-        probe_result = self._probe.probe(snapshot.focus_hwnd or snapshot.hwnd)
-        if probe_result.diagnostics:
+        probe_result = self._probe.probe_windows(
+            [
+                ("focus", snapshot.focus_hwnd),
+                ("foreground", snapshot.hwnd),
+            ]
+        )
+        if probe_result.diagnostics and probe_result.diagnostics != self._last_diagnostics:
             logger.debug("输入法探测诊断：%s", probe_result.diagnostics)
+        self._last_diagnostics = probe_result.diagnostics
 
         return OverlayState.from_probe(
             is_target_window=True,
@@ -63,10 +71,15 @@ class GameIMEApp:
 def main() -> int:
     config = AppConfig()
     setup_logging(config.log_file, config.debug)
-    qt_app = QApplication(sys.argv)
-    gameime_app = GameIMEApp(config)
-    gameime_app.start()
-    return qt_app.exec()
+    with SingleInstanceGuard("Local\\GameIMEOverlay") as guard:
+        if not guard.acquired:
+            logger.info("已有游戏输入法悬浮窗实例正在运行，本次启动退出")
+            return 0
+
+        qt_app = QApplication(sys.argv)
+        gameime_app = GameIMEApp(config)
+        gameime_app.start()
+        return qt_app.exec()
 
 
 if __name__ == "__main__":

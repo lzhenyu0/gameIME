@@ -20,6 +20,8 @@ _imm32 = ctypes.WinDLL("imm32", use_last_error=True)
 
 _imm32.ImmGetContext.argtypes = [wintypes.HWND]
 _imm32.ImmGetContext.restype = wintypes.HANDLE
+_imm32.ImmGetDefaultIMEWnd.argtypes = [wintypes.HWND]
+_imm32.ImmGetDefaultIMEWnd.restype = wintypes.HWND
 _imm32.ImmReleaseContext.argtypes = [wintypes.HWND, wintypes.HANDLE]
 _imm32.ImmReleaseContext.restype = wintypes.BOOL
 _imm32.ImmGetCompositionStringW.argtypes = [
@@ -64,6 +66,11 @@ def parse_candidate_list(raw: bytes) -> CandidateList:
 def get_ime_context(hwnd: int) -> int | None:
     context = _imm32.ImmGetContext(wintypes.HWND(hwnd))
     return int(context or 0) or None
+
+
+def get_default_ime_window(hwnd: int) -> int | None:
+    default_ime_hwnd = _imm32.ImmGetDefaultIMEWnd(wintypes.HWND(hwnd))
+    return int(default_ime_hwnd or 0) or None
 
 
 def release_ime_context(hwnd: int, context: int) -> None:
