@@ -13,7 +13,7 @@ from gameime.core.window_tracker import WindowTracker
 from gameime.logging_setup import setup_logging
 from gameime.ui.clipboard import QtTextClipboard
 from gameime.ui.input_window import GameChatInputWindow
-from gameime.win32.input_sender import GameTextSender
+from gameime.win32.input_sender import AsyncGameTextSender, GameTextSender
 from gameime.win32.keyboard_hook import GlobalEnterListener
 
 logger = logging.getLogger(__name__)
@@ -27,7 +27,9 @@ class GameIMEApp:
         self._tracker = WindowTracker(config)
         self._relay = ChatRelayState()
         self._input_window = GameChatInputWindow()
-        self._sender = GameTextSender(clipboard=QtTextClipboard(QApplication.clipboard()))
+        clipboard = QtTextClipboard(QApplication.clipboard())
+        self._sender = AsyncGameTextSender(clipboard=clipboard, schedule=QTimer.singleShot)
+        self._cancel_sender = GameTextSender(clipboard=clipboard)
         self._enter_listener = GlobalEnterListener()
         self._enter_listener.enter_pressed.connect(self._on_global_enter)
         self._input_window.submitted.connect(self._on_input_submitted)
@@ -65,32 +67,51 @@ class GameIMEApp:
     def _on_input_submitted(self, text: str) -> None:
         result = self._relay.submit(text)
         if result.action == ChatRelayAction.SEND_TEXT and result.target_hwnd:
+            self._relay.begin_sending()
             self._input_window.hide_preserving_text()
             logger.debug(
                 "提交中文到游戏 hwnd=%s text_length=%s",
                 result.target_hwnd,
                 len(result.text),
             )
-            if self._sender.send_text(target_hwnd=result.target_hwnd, text=result.text):
-                self._input_window.close_input()
-                return
-
-            logger.warning("提交到游戏失败，恢复输入盒 hwnd=%s", result.target_hwnd)
-            self._relay.restore_pending_target(result.target_hwnd)
-            self._input_window.restore_input_focus()
+            started = self._sender.send_text(
+                target_hwnd=result.target_hwnd,
+                text=result.text,
+                finished=lambda success, hwnd=result.target_hwnd: self._on_send_finished(
+                    success=success,
+                    target_hwnd=hwnd,
+                ),
+            )
+            if not started:
+                self._restore_after_send_failure(result.target_hwnd)
         elif result.target_hwnd:
             self._input_window.close_input()
             logger.debug("输入为空，取消游戏聊天 hwnd=%s", result.target_hwnd)
-            self._sender.cancel_chat(target_hwnd=result.target_hwnd)
+            self._cancel_sender.cancel_chat(target_hwnd=result.target_hwnd)
         else:
             self._input_window.close_input()
+
+    def _on_send_finished(self, *, success: bool, target_hwnd: int) -> None:
+        if success:
+            self._input_window.close_input()
+            self._relay.finish_sending()
+            logger.debug("提交到游戏完成 hwnd=%s", target_hwnd)
+            return
+
+        self._restore_after_send_failure(target_hwnd)
+
+    def _restore_after_send_failure(self, target_hwnd: int) -> None:
+        logger.warning("提交到游戏失败，恢复输入盒 hwnd=%s", target_hwnd)
+        self._relay.restore_pending_target(target_hwnd)
+        self._input_window.restore_input_focus()
+        self._relay.finish_sending()
 
     def _on_input_canceled(self) -> None:
         result = self._relay.cancel()
         self._input_window.close_input()
         if result.target_hwnd:
             logger.debug("取消游戏聊天 hwnd=%s", result.target_hwnd)
-            self._sender.cancel_chat(target_hwnd=result.target_hwnd)
+            self._cancel_sender.cancel_chat(target_hwnd=result.target_hwnd)
 
 
 def main() -> int:

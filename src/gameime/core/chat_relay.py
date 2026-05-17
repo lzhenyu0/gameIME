@@ -23,6 +23,7 @@ class ChatRelayState:
 
     def __init__(self) -> None:
         self.pending_target_hwnd: int | None = None
+        self.is_sending = False
 
     @property
     def is_input_open(self) -> bool:
@@ -34,7 +35,7 @@ class ChatRelayState:
         is_target_window: bool,
         foreground_hwnd: int | None,
     ) -> ChatRelayResult:
-        if self.is_input_open or not is_target_window or not foreground_hwnd:
+        if self.is_sending or self.is_input_open or not is_target_window or not foreground_hwnd:
             return ChatRelayResult(ChatRelayAction.IGNORE)
 
         self.pending_target_hwnd = foreground_hwnd
@@ -61,3 +62,9 @@ class ChatRelayState:
 
     def restore_pending_target(self, target_hwnd: int) -> None:
         self.pending_target_hwnd = target_hwnd
+
+    def begin_sending(self) -> None:
+        self.is_sending = True
+
+    def finish_sending(self) -> None:
+        self.is_sending = False

@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, Signal
 
 from gameime.win32.constants import (
     LLKHF_INJECTED,
+    LLKHF_LOWER_IL_INJECTED,
     VK_RETURN,
     WH_KEYBOARD_LL,
     WM_KEYDOWN,
@@ -54,7 +55,7 @@ _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
 
 def is_enter_keydown(*, message: int, vk_code: int, flags: int = 0) -> bool:
-    if flags & LLKHF_INJECTED:
+    if flags & (LLKHF_INJECTED | LLKHF_LOWER_IL_INJECTED):
         return False
     return message in {WM_KEYDOWN, WM_SYSKEYDOWN} and vk_code == VK_RETURN
 

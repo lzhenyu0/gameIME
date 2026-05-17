@@ -29,6 +29,16 @@ def test_enter_is_ignored_when_input_box_is_open() -> None:
     assert result.action == ChatRelayAction.IGNORE
 
 
+def test_enter_is_ignored_while_sending_text() -> None:
+    state = ChatRelayState()
+    state.begin_sending()
+
+    result = state.on_game_enter(is_target_window=True, foreground_hwnd=100)
+
+    assert result.action == ChatRelayAction.IGNORE
+    assert state.pending_target_hwnd is None
+
+
 def test_submit_text_requests_send_to_original_target() -> None:
     state = ChatRelayState()
     state.on_game_enter(is_target_window=True, foreground_hwnd=100)

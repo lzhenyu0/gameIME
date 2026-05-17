@@ -1,4 +1,6 @@
-from gameime.win32.input_sender import GameTextSender
+from collections.abc import Callable
+
+from gameime.win32.input_sender import AsyncGameTextSender, GameTextSender
 
 
 class FakeClipboard:
@@ -47,6 +49,19 @@ class FakeSleeper:
 
     def sleep(self, seconds: float) -> None:
         self.delays.append(seconds)
+
+
+class FakeScheduler:
+    def __init__(self) -> None:
+        self.jobs: list[tuple[int, Callable[[], None]]] = []
+
+    def schedule(self, delay_ms: int, callback: Callable[[], None]) -> None:
+        self.jobs.append((delay_ms, callback))
+
+    def run_next(self) -> int:
+        delay_ms, callback = self.jobs.pop(0)
+        callback()
+        return delay_ms
 
 
 def test_sender_sets_clipboard_pastes_enters_and_restores() -> None:
@@ -123,3 +138,84 @@ def test_sender_can_cancel_game_chat() -> None:
         ("escape", None),
     ]
     assert clipboard.values == []
+
+
+def test_async_sender_schedules_paste_enter_and_clipboard_restore() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi()
+    scheduler = FakeScheduler()
+    results: list[bool] = []
+    sender = AsyncGameTextSender(
+        clipboard=clipboard,
+        input_api=input_api,
+        schedule=scheduler.schedule,
+    )
+
+    accepted = sender.send_text(target_hwnd=100, text="你好", finished=results.append)
+
+    assert accepted is True
+    assert clipboard.values == ["你好"]
+    assert input_api.calls == [("activate", 100)]
+    assert results == []
+
+    assert scheduler.run_next() == 150
+    assert input_api.calls == [
+        ("activate", 100),
+        ("foreground", 100),
+        ("ctrl_v", None),
+    ]
+    assert results == []
+
+    assert scheduler.run_next() == 80
+    assert input_api.calls == [
+        ("activate", 100),
+        ("foreground", 100),
+        ("ctrl_v", None),
+        ("enter", None),
+    ]
+    assert results == []
+
+    assert scheduler.run_next() == 600
+    assert clipboard.values == ["你好", "原剪贴板"]
+    assert results == [True]
+
+
+def test_async_sender_restores_clipboard_when_game_does_not_become_foreground() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi(foreground_result=False)
+    scheduler = FakeScheduler()
+    results: list[bool] = []
+    sender = AsyncGameTextSender(
+        clipboard=clipboard,
+        input_api=input_api,
+        schedule=scheduler.schedule,
+    )
+
+    accepted = sender.send_text(target_hwnd=100, text="你好", finished=results.append)
+
+    assert accepted is True
+    assert scheduler.run_next() == 150
+    assert clipboard.values == ["你好", "原剪贴板"]
+    assert input_api.calls == [
+        ("activate", 100),
+        ("foreground", 100),
+    ]
+    assert results == [False]
+
+
+def test_async_sender_rejects_second_send_while_busy() -> None:
+    clipboard = FakeClipboard()
+    input_api = FakeInputApi()
+    scheduler = FakeScheduler()
+    sender = AsyncGameTextSender(
+        clipboard=clipboard,
+        input_api=input_api,
+        schedule=scheduler.schedule,
+    )
+
+    first = sender.send_text(target_hwnd=100, text="你好", finished=lambda _: None)
+    second = sender.send_text(target_hwnd=100, text="再见", finished=lambda _: None)
+
+    assert first is True
+    assert second is False
+    assert clipboard.values == ["你好"]
